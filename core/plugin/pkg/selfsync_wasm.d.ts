@@ -136,6 +136,12 @@ export function quotaMinor(): number;
  */
 export function readOnlyMinor(): number;
 
+/**
+ * Минорная версия протокола, с которой сервер хранит подписи записей: смена ключа с
+ * таким сервером делает их обязательными (запись ключа формата 4).
+ */
+export function tagsMinor(): number;
+
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
 export interface InitOutput {
@@ -163,6 +169,7 @@ export interface InitOutput {
     readonly qrModules: (a: number, b: number, c: number) => void;
     readonly quotaMinor: () => number;
     readonly readOnlyMinor: () => number;
+    readonly tagsMinor: () => number;
     readonly wasmengine_handle: (a: number, b: number, c: number, d: number) => void;
     readonly wasmengine_hasPending: (a: number) => number;
     readonly wasmengine_new: (a: number, b: number, c: number, d: number) => void;

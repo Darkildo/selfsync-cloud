@@ -144,12 +144,19 @@ export type Notice =
   /** Полный обход не нашёл `count` из `total` файлов: синк остановлен, удаления не
    *  отправлены — до возврата файлов и «Синхронизировать» или `allowDeletes`. */
   | { kind: "massDelete"; count: number; total: number }
+  /** Сервер велел убрать в корзину много файлов разом: синк остановлен до
+   *  `allowDeletes` (страховка от сбойного или взломанного сервера). */
+  | { kind: "remoteMassDelete"; count: number; total: number }
   /** Настройки (`noMerge`) изменены здесь и на другом устройстве: оставлена версия
    *  с более поздней mtime, без копий. `keptLocal` — своя (серверная в истории
    *  версий), `keptRemote` — серверная (своя в корзине). Одно на цикл синка. */
   | { kind: "settingsOverwritten"; keptLocal: string[]; keptRemote: string[] }
   /** Найдены символические ссылки: они и всё под ними не синхронизируются. */
   | { kind: "linksSkipped"; paths: string[] }
+  /** Сервер отдал подменённые записи (подпись не сходится, старая версия под видом
+   *  новой): они не применены. `paths` пуст — подменена запись ключа, синк
+   *  остановлен. Протокол 1.6. */
+  | { kind: "tampered"; paths: string[] }
   | { kind: "error"; code: string; message: string };
 
 export interface ConflictRecord {

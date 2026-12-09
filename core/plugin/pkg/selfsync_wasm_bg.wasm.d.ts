@@ -22,6 +22,7 @@ export const protocolVersion: () => number;
 export const qrModules: (a: number, b: number, c: number) => void;
 export const quotaMinor: () => number;
 export const readOnlyMinor: () => number;
+export const tagsMinor: () => number;
 export const wasmengine_handle: (a: number, b: number, c: number, d: number) => void;
 export const wasmengine_hasPending: (a: number) => number;
 export const wasmengine_new: (a: number, b: number, c: number, d: number) => void;
