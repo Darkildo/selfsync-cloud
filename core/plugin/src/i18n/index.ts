@@ -99,6 +99,7 @@ export function diagText(c: DiagCheck): string {
     tls: "diag.tls",
     dns: "diag.dns",
     refused: "diag.refused",
+    closed: "diag.closed",
     timeout: "diag.timeout",
     network: "diag.network",
     not_selfsync: "diag.notSelfsync",
@@ -220,11 +221,18 @@ export function noticeText(n: Notice): string | null {
       return t("notice.encryptionMismatch");
     case "massDelete":
       return t("notice.massDelete", { count: n.count, total: n.total });
+    case "remoteMassDelete":
+      return t("notice.remoteMassDelete", { count: n.count, total: n.total });
     case "settingsOverwritten": {
       // Полный список — в журнале (showNotice), здесь — начало.
       const paths = [...n.keptLocal, ...n.keptRemote].sort();
       const more = paths.length > 3 ? ` …+${paths.length - 3}` : "";
       return t("notice.settingsOverwritten", { paths: paths.slice(0, 3).join(", ") + more });
+    }
+    case "tampered": {
+      if (n.paths.length === 0) return t("notice.tamperedKey");
+      const more = n.paths.length > 3 ? ` …+${n.paths.length - 3}` : "";
+      return t("notice.tampered", { paths: n.paths.slice(0, 3).join(", ") + more });
     }
     case "linksSkipped": {
       const more = n.paths.length > 3 ? ` …+${n.paths.length - 3}` : "";

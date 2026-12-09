@@ -567,6 +567,16 @@ export function readOnlyMinor() {
     const ret = wasm.readOnlyMinor();
     return ret >>> 0;
 }
+
+/**
+ * Минорная версия протокола, с которой сервер хранит подписи записей: смена ключа с
+ * таким сервером делает их обязательными (запись ключа формата 4).
+ * @returns {number}
+ */
+export function tagsMinor() {
+    const ret = wasm.tagsMinor();
+    return ret >>> 0;
+}
 function __wbg_get_imports() {
     const import0 = {
         __proto__: null,
