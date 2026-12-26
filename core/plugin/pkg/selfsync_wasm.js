@@ -41,6 +41,14 @@ export class WasmEngine {
         return ret !== 0;
     }
     /**
+     * Ничего не выполняется, кроме long-poll `/v1/wait`.
+     * @returns {boolean}
+     */
+    isIdle() {
+        const ret = wasm.wasmengine_isIdle(this.__wbg_ptr);
+        return ret !== 0;
+    }
+    /**
      * `config` — объект настроек (`EngineConfig`, поля в camelCase, все необязательны);
      * `index` — сохранённый снимок индекса или `undefined`.
      * @param {unknown} config
@@ -566,6 +574,16 @@ export function quotaMinor() {
 export function readOnlyMinor() {
     const ret = wasm.readOnlyMinor();
     return ret >>> 0;
+}
+
+/**
+ * Язык сообщений ядра (журнал, ошибки): код языка плагина. Русский или английский.
+ * @param {string} code
+ */
+export function setLanguage(code) {
+    const ptr0 = passStringToWasm0(code, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+    const len0 = WASM_VECTOR_LEN;
+    wasm.setLanguage(ptr0, len0);
 }
 
 /**

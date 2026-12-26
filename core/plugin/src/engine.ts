@@ -1,8 +1,9 @@
 // Связка ядра (WASM) с исполнителем и таймерами: события → ядро → действия →
 // исполнитель → события. Вся логика синка — в ядре; здесь только доставка.
 
-import { initSync, WasmEngine } from "../pkg/selfsync_wasm.js";
+import { initSync, setLanguage as setCoreLanguage, WasmEngine } from "../pkg/selfsync_wasm.js";
 import type { Executor } from "./executor.ts";
+import { language, tr } from "./i18n.ts";
 import { inflateRaw } from "./inflate.ts";
 import type { Action, EngineConfig, EngineEvent, LogLevel, Notice, SyncStatus, UiCommand, UiResult } from "./types.ts";
 
@@ -39,10 +40,14 @@ export interface EngineLike {
   nextWake(): number | undefined;
   status(): unknown;
   hasPending(): boolean;
+  /** Ничего не выполняется, кроме long-poll. */
+  isIdle?(): boolean;
   free(): void;
 }
 
 function wasmEngine(config: EngineConfig, index: Uint8Array | null): EngineLike {
+  // Журнал и ошибки ядра — на языке плагина (русский или английский).
+  setCoreLanguage(language());
   return new WasmEngine(config, index ?? undefined);
 }
 
@@ -67,6 +72,7 @@ export class Runner {
   private nextReq = 1;
   private waiting = new Map<number, (r: UiResult) => void>();
   private idleWaiters: (() => void)[] = [];
+  private settleWaiters: (() => void)[] = [];
 
   constructor(
     config: EngineConfig,
@@ -90,10 +96,10 @@ export class Runner {
       if (ev.type === "command") this.reply(ev.req, { type: "error", code: "rejected", message: String(e) });
       // Команду с негодными данными ядро отвергает, не ломаясь; прочее — сбой ядра.
       if (ev.type === "command" && !isTrap(e)) {
-        this.hooks.log?.("warn", `ядро отклонило команду: ${String(e)}`);
+        this.hooks.log?.("warn", tr(`the core rejected a command: ${String(e)}`, `ядро отклонило команду: ${String(e)}`));
         return;
       }
-      this.hooks.log?.("error", `сбой ядра на событии ${ev.type}: ${String(e)}`);
+      this.hooks.log?.("error", tr(`the core failed on event ${ev.type}: ${String(e)}`, `сбой ядра на событии ${ev.type}: ${String(e)}`));
       this.stop();
       this.hooks.fatal?.(e);
       return;
@@ -174,7 +180,25 @@ export class Runner {
     return new Promise((resolve) => this.idleWaiters.push(resolve));
   }
 
+  /**
+   * Как `idle`, но не ждёт long-poll `/v1/wait`: при «Сервер всегда запущен» он
+   * почти всегда в полёте, и `idle` не наступил бы никогда (окна интерфейса).
+   */
+  settled(): Promise<void> {
+    if (this.isSettled()) return Promise.resolve();
+    return new Promise((resolve) => this.settleWaiters.push(resolve));
+  }
+
+  private isSettled(): boolean {
+    return this.inflight === 0 || this.stopped || (this.engine.isIdle?.() ?? false);
+  }
+
   private checkIdle(): void {
+    if (this.settleWaiters.length > 0 && this.isSettled()) {
+      const ss = this.settleWaiters;
+      this.settleWaiters = [];
+      for (const w of ss) w();
+    }
     if (this.inflight !== 0) return;
     const ws = this.idleWaiters;
     this.idleWaiters = [];
@@ -200,7 +224,7 @@ export class Runner {
     this.stopped = true;
     if (this.timer !== undefined) window.clearTimeout(this.timer);
     this.timer = undefined;
-    for (const w of this.waiting.values()) w({ type: "error", code: "stopped", message: "синк остановлен" });
+    for (const w of this.waiting.values()) w({ type: "error", code: "stopped", message: tr("sync stopped", "синк остановлен") });
     this.waiting.clear();
     try {
       this.engine.free();
