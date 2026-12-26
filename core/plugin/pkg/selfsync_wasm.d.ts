@@ -11,6 +11,10 @@ export class WasmEngine {
      */
     hasPending(): boolean;
     /**
+     * Ничего не выполняется, кроме long-poll `/v1/wait`.
+     */
+    isIdle(): boolean;
+    /**
      * `config` — объект настроек (`EngineConfig`, поля в camelCase, все необязательны);
      * `index` — сохранённый снимок индекса или `undefined`.
      */
@@ -137,6 +141,11 @@ export function quotaMinor(): number;
 export function readOnlyMinor(): number;
 
 /**
+ * Язык сообщений ядра (журнал, ошибки): код языка плагина. Русский или английский.
+ */
+export function setLanguage(code: string): void;
+
+/**
  * Минорная версия протокола, с которой сервер хранит подписи записей: смена ключа с
  * таким сервером делает их обязательными (запись ключа формата 4).
  */
@@ -169,9 +178,11 @@ export interface InitOutput {
     readonly qrModules: (a: number, b: number, c: number) => void;
     readonly quotaMinor: () => number;
     readonly readOnlyMinor: () => number;
+    readonly setLanguage: (a: number, b: number) => void;
     readonly tagsMinor: () => number;
     readonly wasmengine_handle: (a: number, b: number, c: number, d: number) => void;
     readonly wasmengine_hasPending: (a: number) => number;
+    readonly wasmengine_isIdle: (a: number) => number;
     readonly wasmengine_new: (a: number, b: number, c: number, d: number) => void;
     readonly wasmengine_nextWake: (a: number, b: number) => void;
     readonly wasmengine_status: (a: number, b: number) => void;

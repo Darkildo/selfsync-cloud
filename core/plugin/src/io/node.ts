@@ -7,6 +7,7 @@
 
 type FsPromises = typeof import("node:fs/promises");
 
+import { tr } from "../i18n.ts";
 import type { Expect, FileMeta } from "../types.ts";
 import {
   asideNames,
@@ -88,14 +89,15 @@ export class NodeBackend implements FileBackend {
    * Первая символическая ссылка на пути — сама запись или папка выше (корень vault'а
    * не в счёт). Путь через ссылку уходит за пределы vault'а: такие пути не читаются
    * и не меняются. Проверяется по `lstat` каждой папки на пути; недавно проверенные
-   * обычные папки помнятся (`RealDirs`).
+   * обычные папки помнятся (`RealDirs`), но не для чтения и записи (`fresh`): папку
+   * могли только что подменить ссылкой.
    */
-  private async linkOn(path: string): Promise<string | null> {
+  private async linkOn(path: string, fresh = false): Promise<string | null> {
     let cur = "";
     for (const part of path.split("/")) {
       if (part === "") continue;
       cur = cur ? `${cur}/${part}` : part;
-      if (this.realDirs.known(cur)) continue;
+      if (!fresh && this.realDirs.known(cur)) continue;
       const st = await this.fsp.lstat(this.abs(cur)).catch(missing);
       // Дальше ничего нет — и ссылок тоже.
       if (!st) return null;
@@ -109,8 +111,8 @@ export class NodeBackend implements FileBackend {
   /** Изменять можно только пути без символических ссылок. */
   private async inside(...paths: string[]): Promise<void> {
     for (const path of paths) {
-      const link = await this.linkOn(path);
-      if (link !== null) throw new Error(`${path}: путь ведёт через символическую ссылку ${link} — вне vault'а не пишем`);
+      const link = await this.linkOn(path, true);
+      if (link !== null) throw new Error(tr(`${path}: the path goes through the symbolic link ${link}; not writing outside the vault`, `${path}: путь ведёт через символическую ссылку ${link} — вне vault'а не пишем`));
     }
   }
 
@@ -129,7 +131,7 @@ export class NodeBackend implements FileBackend {
 
   async read(path: string, offset: number, len?: number): Promise<Uint8Array | null> {
     // Через ссылку — чужой файл, не из vault'а: его здесь нет.
-    if ((await this.linkOn(path)) !== null) return null;
+    if ((await this.linkOn(path, true)) !== null) return null;
     return readRange(this.fsp, this.abs(path), offset, len);
   }
 
@@ -227,7 +229,7 @@ export class NodeBackend implements FileBackend {
     for (const name of asideNames(path)) {
       if (!(await this.fsp.lstat(this.abs(name)).catch(missing))) return name;
     }
-    throw new Error(`${path}: нет свободного временного имени`);
+    throw new Error(tr(`${path}: no free temporary name`, `${path}: нет свободного временного имени`));
   }
 
   async rename(from: string, to: string): Promise<void> {
@@ -286,10 +288,15 @@ export class NodeBackend implements FileBackend {
       await writeDurable(this.fsp, f, data);
       return;
     }
-    const fh = await this.fsp.open(f, "r+");
+    // Дописывается только свой файл: не по ссылке и без второго имени. O_NOFOLLOW
+    // нет на Windows — там остаётся проверка lstat.
+    const st = await this.fsp.lstat(f);
+    if (!st.isFile() || st.nlink > 1) throw new Error(tr(`temporary file ${name} was replaced by a link`, `временный файл ${name} подменён ссылкой`));
+    const { O_RDWR, O_NOFOLLOW } = this.fsp.constants;
+    const fh = await this.fsp.open(f, O_RDWR | (O_NOFOLLOW ?? 0));
     try {
       const { size } = await fh.stat();
-      if (size < offset) throw new Error(`разрыв во временном файле ${name}: ${size} < ${offset}`);
+      if (size < offset) throw new Error(tr(`gap in temporary file ${name}: ${size} < ${offset}`, `разрыв во временном файле ${name}: ${size} < ${offset}`));
       await fh.truncate(offset);
       await writeFully(fh, data, offset);
       await fh.sync();
@@ -380,9 +387,15 @@ function fileMeta(path: string, st: Stats): FileMeta {
   return { path, size: st.size, mtime: Math.trunc(st.mtimeMs), dir: false, ctime: Math.trunc(st.ctimeMs) };
 }
 
-/** Запись с fsync: после rename поверх старого файла не останется пустышки. */
+/**
+ * Запись с fsync: после rename поверх старого файла не останется пустышки. Файл всегда
+ * новый: на этом имени может лежать ссылка на чужой файл или, после сбоя посреди
+ * замены, второе имя самой заметки — открытие с усечением стёрло бы их содержимое.
+ * Удаляется только имя, а `wx` не пойдёт по ссылке, появившейся в промежутке.
+ */
 async function writeDurable(fsp: FsPromises, file: string, data: Uint8Array): Promise<void> {
-  const fh = await fsp.open(file, "w");
+  await fsp.rm(file, { force: true });
+  const fh = await fsp.open(file, "wx");
   try {
     await writeFully(fh, data, 0);
     await fh.sync();
@@ -399,7 +412,7 @@ async function writeFully(fh: FileHandle, data: Uint8Array, pos: number): Promis
   let off = 0;
   while (off < data.length) {
     const { bytesWritten } = await fh.write(data, off, data.length - off, pos + off);
-    if (bytesWritten <= 0) throw new Error(`запись не продвигается: ${off} из ${data.length} байт`);
+    if (bytesWritten <= 0) throw new Error(tr(`the write is not making progress: ${off} of ${data.length} bytes`, `запись не продвигается: ${off} из ${data.length} байт`));
     off += bytesWritten;
   }
 }
